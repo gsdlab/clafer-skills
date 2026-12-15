@@ -15,8 +15,8 @@ This guide is for Clafer 0.6.1.
 
 1. Write the smallest model that shows the idea, then grow it. Most models of a few clafers solve in about a second; a model that takes minutes is usually contradictory or has scopes that are too large.
 2. Compile it: `clafer model.cfr` (`-m alloy` or `-m choco` to see the generated models). Errors come as `model.cfr:line:column`. When a construct does not mean what you expect, read its explicit form: `clafer -m clafer model.cfr` writes `model.des.cfr` (see below).
-3. Look at instances: `claferIG model.cfr` (Alloy) or `clafersg --file model.cfr --repl --prettify` (Choco for a static model, Alloy for a temporal one). Look at several instances (`n`), not just the first: they show what the model leaves open.
-4. State what must hold as assertions and run `check` in claferIG. "No counterexample" holds only within the scopes (and the trace length).
+3. Look at instances: `claferIG model.cfr` (Alloy) or `clafersg --file model.cfr --repl --prettify` (Choco for a static model, Alloy for a temporal one; `--backend z3` for Z3). Look at several instances (`n`), not just the first: they show what the model leaves open.
+4. State what must hold as assertions and run `check` in claferIG or `clafersg --repl`, or `clafersg -v`. "No counterexample" holds only within the scopes (and the trace length).
 5. For a configuration or behaviour that should be possible, write a scenario in a file that imports the model, and check that it has an instance; also check that a variant that should be impossible has none.
 
 ## The explicit form: what a model means
@@ -105,8 +105,8 @@ camera : Component            // concrete, inherits children, group and referenc
 - **References:** `-> T` is a set (no repeated targets among the instances of a clafer under one parent, also when the clafer inherits the reference; instances of different clafers may share a target, Clafer 0.5.8), `->> T` a bag. Where a value is expected, a reference stands for its target (`[ speed = 3 ]` means `speed.dref = 3`), and a comparison of two references compares their targets (`this.a = parent.b.a`, Clafer 0.5.7). To compare the reference instances themselves, compare `this` or a variable, or write `dref` on one side.
 - **Initializers:** `fan -> integer = 2` fixes the value: `[ some fan => fan.dref = 2 ]` in the parent's context, in every state of a temporal model. `level -> integer := 3` is the initial value (Clafer 0.5.8): the same as `=` in a static model, and in a temporal model each lifetime of `level` starts with 3, which may then change. The value is resolved in the parent's context, where it is written. A set initializer (`xs -> integer * := 1, 2`) initializes the instances under the parent when the parent appears, not those created later. On an abstract clafer, the multiplicity decides this clock, and the subclafers keep it: `abstract Val -> integer := 1` initializes each instance when it is born, `abstract Val -> integer * := 1` the instances under a parent when the parent is born (or, at the top level, in the first state). The clock can be written (Clafer 0.6.0): `:= each e` checks each instance at its birth, also one born later, and `:= together e` all the instances under the parent at its birth (all those of a top-level abstract clafer at time zero), whatever the multiplicity; without a clock, the multiplicity decides as above. A top-level abstract clafer with a multiplicity other than `*` needs a clock, e.g., `abstract Val -> integer 0..3 := together 1`. `xs -> integer * := each 1, 2` has no instance: each instance is a single reference. `finalref x -> integer := y` keeps the value `y` has when `x` appears. `:=` is not a soft default: with `[ level = 5 ]`, `:= 3` has no instance. Before 0.5.8, `:=` compiled to an assertion (gsdlab/clafer#116), so the model had instances and a counterexample.
 - **Enums:** `enum Color = red | green | blue`.
-- **Types:** `integer`, `string`, `decimal` (Choco only; the scale is the most fractional digits of the literals), `double`/`real` (no backend).
-- **Objectives** (Choco): `<< minimize total.cost >>`, `<< maximize perf >>`.
+- **Types:** `integer`, `string`, `decimal` (Choco and Z3; the scale is the most fractional digits of the literals), `double` (IEEE 754 binary64) and `real` (exact): Z3 only, `clafersg --backend z3`.
+- **Objectives** (clafersg, with Choco or Z3): `<< minimize total.cost >>`, `<< maximize perf >>`. The result is the Pareto front. Z3 also optimizes over reals and temporal models; for those, choose which value counts: `--z3-temporal-objectives initial` or `worst`.
 
 ## Best practices
 
@@ -263,11 +263,11 @@ tesla : Car
 - `no (a && b)` does not compile (a quantifier over a boolean): write `!(a && b)`.
 - A tautology such as `x = x` is rejected as redundant.
 - `assert [ … ]` must hold in every instance (every trace); nested assertions hold for each instance of their clafer.
-- `let v = e in body` is `body` with `e` for `v` (Clafer 0.5.8): it names an expression, not a value. In a temporal formula, `v` is re-evaluated in each state, so it cannot capture the value of the current state for a later one; use a quantifier (`all v : integer | this = v --> …`).
+- `let v = e in body` binds the value of `e` where the `let` is (Clafer 0.6.1, gsdlab/clafer#132; in 0.5.8 and 0.6.0 it stood for `e`, re-evaluated in each state). So it captures a value for a later state: `[ G (let old = count.dref in X (count = old + 1 || count = 0)) ]`. A reference binds its instance, not its target: with `let c = count`, `c = 1` reads the target in the current state. `e` must be defined even when `body` does not use it: `[ let bad = 1 / 0 in 1 = 1 ]` has no instance. Alloy's own `let` substitutes; Clafer's does not.
 
 ## Temporal models
 
-A model with temporal operators or modifiers is dynamic. Its traces are lassos: a few states, then a loop back. Only the Alloy backend supports them: claferIG, and clafersg, which solves them with Alloy.
+A model with temporal operators or modifiers is dynamic. Its traces are lassos: a few states, then a loop back. Two backends solve them: Alloy (claferIG, and clafersg by default) and Z3 (`clafersg --backend z3`, Clafer 0.6.1). Both find lassos of at most `tl` states (default 10). Z3 is better for long cycles, deep past-time formulas and integers that must not wrap around. It also solves `real` and `double` in traces.
 
 **States are clafers that come and go.** A state machine is an `xor` group; nesting gives hierarchical states:
 
@@ -330,18 +330,23 @@ xor machine
 
 **claferIG** (Alloy): `n` next solution, `d` diff view, `i`/`s` scopes, `m` maxint, `tl n` trace length (default 10), `fork k`, `config` (another configuration of the `final` parts, or another structure of a static model), `check [line]`, `dot`, `f name`, `scope`, `saveScopes`. When there are no instances, it prints an unsat core, the fastest way to find a contradiction. `--all` saves instances, `-n` limits them, `--addtypes` prints the super clafers.
 
-**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`. It solves a static model with Choco and optimizes models with objectives; it solves a temporal model with Alloy, and its `--repl` is then claferIG's REPL, with `check`, `fork`, `config` and `tl`. It does not solve `real` and `double`.
+**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`, `-v` (check the assertions). It has three backends, chosen with `--backend`:
+
+- `auto` (the default): Choco for a static model, Alloy for a temporal one. It switches to Z3, and says so on stderr, for a static model with `real` or `double`, or when Choco cannot represent the model's integer range.
+- `choco`: static models, optimization with objectives (the Pareto front).
+- `alloy`: temporal models; `--repl` is then claferIG's REPL, with `check`, `fork`, `config` and `tl`.
+- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds. Its REPL has `next`, `check`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
 
 **Counting instances:** neither backend removes all symmetric instances. claferIG may print several instances identically (they differ only in the atoms behind them, e.g., two systems with identical subtrees); Choco may give instances that differ only in which of two identical clafers a reference points to. Compare the instances, not their numbers, and fix choices so that a configuration has exactly one.
 
-**Integers:** Alloy uses a bit width, and its integers wrap around; give the range in the model (`//# OPTIONS --maxint=1000`, and `--minint`) so that both backends use it. A generated `.als` run directly in Alloy uses 4-bit integers (−8..7) unless its scope says otherwise, which gives spurious counterexamples: prefer claferIG.
+**Integers:** Alloy uses a bit width, and its integers wrap around; give the range in the model (`//# OPTIONS --maxint=1000`, and `--minint`) so that both backends use it. Choco uses the range, and reports an addition whose bounds it cannot represent. Z3's integers are unbounded unless the range is given. A generated `.als` run directly in Alloy uses 4-bit integers (−8..7) unless its scope says otherwise, which gives spurious counterexamples: prefer claferIG.
 
 **Alloy directly**, to debug the encoding: `java -jar alloy6.2.0.jar exec -c <command|"*"> -t table -o - model.als`. It prints a table per solution or counterexample, and nothing otherwise. Its GUI (`gui`) steps through traces.
 
 ## When a model has no instances
 
-1. Read the unsat core in claferIG; remove or weaken the listed constraints one at a time. The core leaves out the constraints of abstract clafers and their children (gsdlab/claferIG#46): if it names nothing that contradicts, look there, or move a suspect constraint into a concrete clafer to see it in the core.
+1. Read the unsat core in claferIG (or `unsatCore` in `clafersg --backend z3 --repl`); remove or weaken the listed constraints one at a time. The core leaves out the constraints of abstract clafers and their children (gsdlab/claferIG#46): if it names nothing that contradicts, look there, or move a suspect constraint into a concrete clafer to see it in the core.
 2. Check the scopes (`scope`): a reference `-> T *` may need more targets than the default scope; raise it with `i`.
 3. Check the integer range (`--maxint`): in Alloy, a constant out of range silently makes constraints false.
 4. In temporal models: an unanchored scenario applies in every state; `[ sometime x ]` means infinitely often; a scenario whose first state the model does not force must state it; check `tl`.
-5. Compare the backends: claferIG (Alloy) and clafersg (Choco) should agree on static models; a disagreement is a bug in one of them.
+5. Compare the backends: claferIG (Alloy), clafersg with Choco and clafersg with Z3 should agree on static models, and Alloy and Z3 on traces at the same `tl`, as long as Alloy's integers do not wrap around. Any other disagreement is a bug in one of them.
