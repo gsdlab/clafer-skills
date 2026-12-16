@@ -1,6 +1,7 @@
 ##### Clafer Skills Version 0.6.1, unreleased
 
 * For Clafer 0.6.1.
+* `clafer-modeling`: Java-first compilation, direct `.cfr` solving, core/provenance inspection and assertion checks. Keep legacy JavaScript export and static Alloy solving explicit; compare backend results against the language semantics without reproducing known legacy bugs.
 * `clafer-modeling`: the Z3 backend of `clafersg` (`--backend z3`): static and temporal models, `real`, `double`, unbounded integers, Pareto optimization of traces (`--z3-temporal-objectives`), its REPL and unsat cores, and when `--backend auto` chooses it. Decimals on Choco and Z3; assertions with `clafersg -v`.
 * `clafer-modeling`: `let` binds the value of its expression (gsdlab/clafer#132), so it can capture a value for a later state; the bound expression must be defined.
 
