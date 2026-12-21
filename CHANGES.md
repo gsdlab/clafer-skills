@@ -1,4 +1,4 @@
-##### Clafer Skills Version 0.6.1, unreleased
+##### Clafer Skills Version 0.6.1, Dec 22, 2026
 
 * For Clafer 0.6.1.
 * `clafer-modeling`: Java-first compilation, direct `.cfr` solving, core/provenance inspection and assertion checks. Keep legacy JavaScript export and static Alloy solving explicit; compare backend results against the language semantics without reproducing known legacy bugs.
