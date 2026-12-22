@@ -1,6 +1,6 @@
 {
   "name": "clafer",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Write, structure, fix and check Clafer models (.cfr), static or temporal, with clafer, claferIG and clafersg",
   "author": {
     "name": "Generative Software Development Lab",
@@ -9,5 +9,5 @@
   "homepage": "https://github.com/gsdlab/clafer-skills",
   "repository": "https://github.com/gsdlab/clafer-skills",
   "license": "MIT",
-  "keywords": ["clafer", "modeling", "feature-modeling", "alloy", "choco"]
+  "keywords": ["clafer", "modeling", "feature-modeling", "alloy", "choco", "z3"]
 }

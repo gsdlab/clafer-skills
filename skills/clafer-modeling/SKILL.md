@@ -1,6 +1,6 @@
 ---
 name: clafer-modeling
-description: Write, structure, fix and check Clafer models (.cfr), static or temporal, and run them with clafer, claferIG and clafersg (formerly chocosolver). Use when asked to model something in Clafer, to split a model into files, to debug a model that has no instances or traces or that does not compile, to write scenarios or assertions, or to explain what a Clafer construct means.
+description: Write, structure, fix and check Clafer models (.cfr), static or temporal, and run them with the Java tools claferc and clafersg (formerly chocosolver). Use when asked to model something in Clafer, to split a model into files, to debug a model that has no instances or traces or that does not compile, to write scenarios or assertions, or to explain what a Clafer construct means.
 ---
 
 # Modeling in Clafer
@@ -9,19 +9,19 @@ Clafer models structure as a hierarchy of clafers, which are features, classes a
 A static model has instances; a temporal model has traces of states, each of them an instance.
 The language reference is the CheatSheet (`doc/CheatSheet.md` in the clafer repository).
 Where the tools differ from the papers on Clafer's semantics, and why, is in `doc/static-semantics-errata.md` (Bąk et al. 2016) and `doc/temporal-semantics-errata.md` (Juodisius et al. 2019) there.
-This guide is for Clafer 0.6.0.
+This guide is for Clafer 0.6.1. Use Java 21+ with `claferc`, `clafersg` and their companion jars on `PATH`. The native workflow below does not require the Haskell compiler; `clafer` and `claferIG` are optional legacy tools.
 
 ## Workflow
 
 1. Write the smallest model that shows the idea, then grow it. Most models of a few clafers solve in about a second; a model that takes minutes is usually contradictory or has scopes that are too large.
-2. Compile it: `clafer model.cfr` (`-m alloy` or `-m choco` to see the generated models). Errors come as `model.cfr:line:column`. When a construct does not mean what you expect, read its explicit form: `clafer -m clafer model.cfr` writes `model.des.cfr` (see below).
-3. Look at instances: `claferIG model.cfr` (Alloy) or `clafersg --file model.cfr --repl --prettify` (Choco for a static model, Alloy for a temporal one). Look at several instances (`n`), not just the first: they show what the model leaves open.
-4. State what must hold as assertions and run `check` in claferIG. "No counterexample" holds only within the scopes (and the trace length).
+2. Compile it: `claferc model.cfr` writes Alloy; use `claferc -m clafer model.cfr` for the rich explicit form (`model.des.cfr`), or `claferc -m clafer --core --record-provenance model.cfr` for the lowered core and source origins (`model.core.cfr`). Errors identify the source file, line and column, including imports. A successful compilation checks the model but does not establish that it has instances.
+3. Look at instances: `clafersg --file model.cfr --repl --prettify` (Choco for a static model, Alloy for a temporal one; `--backend z3` for Z3). Look at several instances (`n`), not just the first: they show what the model leaves open.
+4. State what must hold as assertions and run `check` in `clafersg --file model.cfr --repl`, or `clafersg --file model.cfr -v`. "No counterexample" holds only within the scopes (and the trace length).
 5. For a configuration or behaviour that should be possible, write a scenario in a file that imports the model, and check that it has an instance; also check that a variant that should be impossible has none.
 
 ## The explicit form: what a model means
 
-Every Clafer model has an explicit form, in which nothing is left to defaults: every group cardinality, every multiplicity, every path and every `dref` is written out. `clafer -m clafer model.cfr` prints it to `model.des.cfr`, and it is itself a model that compiles to itself (`//# OPTIONS --explicit`). Learn the explicit form first: the rest of the syntax is sugar for it, and most surprises about defaults disappear when you read what a model desugars to.
+Every Clafer model has an explicit form, in which nothing is left to defaults: every group cardinality, every multiplicity, every path and every `dref` is written out. `claferc -m clafer model.cfr` prints it to `model.des.cfr`, and it is itself a model that compiles to itself (`//# OPTIONS --explicit`). Learn the explicit form first: the rest of the syntax is sugar for it, and most surprises about defaults disappear when you read what a model desugars to.
 
 A clafer in the explicit form is
 
@@ -105,8 +105,8 @@ camera : Component            // concrete, inherits children, group and referenc
 - **References:** `-> T` is a set (no repeated targets among the instances of a clafer under one parent, also when the clafer inherits the reference; instances of different clafers may share a target, Clafer 0.5.8), `->> T` a bag. Where a value is expected, a reference stands for its target (`[ speed = 3 ]` means `speed.dref = 3`), and a comparison of two references compares their targets (`this.a = parent.b.a`, Clafer 0.5.7). To compare the reference instances themselves, compare `this` or a variable, or write `dref` on one side.
 - **Initializers:** `fan -> integer = 2` fixes the value: `[ some fan => fan.dref = 2 ]` in the parent's context, in every state of a temporal model. `level -> integer := 3` is the initial value (Clafer 0.5.8): the same as `=` in a static model, and in a temporal model each lifetime of `level` starts with 3, which may then change. The value is resolved in the parent's context, where it is written. A set initializer (`xs -> integer * := 1, 2`) initializes the instances under the parent when the parent appears, not those created later. On an abstract clafer, the multiplicity decides this clock, and the subclafers keep it: `abstract Val -> integer := 1` initializes each instance when it is born, `abstract Val -> integer * := 1` the instances under a parent when the parent is born (or, at the top level, in the first state). The clock can be written (Clafer 0.6.0): `:= each e` checks each instance at its birth, also one born later, and `:= together e` all the instances under the parent at its birth (all those of a top-level abstract clafer at time zero), whatever the multiplicity; without a clock, the multiplicity decides as above. A top-level abstract clafer with a multiplicity other than `*` needs a clock, e.g., `abstract Val -> integer 0..3 := together 1`. `xs -> integer * := each 1, 2` has no instance: each instance is a single reference. `finalref x -> integer := y` keeps the value `y` has when `x` appears. `:=` is not a soft default: with `[ level = 5 ]`, `:= 3` has no instance. Before 0.5.8, `:=` compiled to an assertion (gsdlab/clafer#116), so the model had instances and a counterexample.
 - **Enums:** `enum Color = red | green | blue`.
-- **Types:** `integer`, `string`, `decimal` (Choco only; the scale is the most fractional digits of the literals), `double`/`real` (no backend).
-- **Objectives** (Choco): `<< minimize total.cost >>`, `<< maximize perf >>`.
+- **Types:** `integer`, `string`, `decimal` (Choco and Z3; the scale is the most fractional digits of the literals), `double` (IEEE 754 binary64) and `real` (exact): Z3 only, `clafersg --backend z3`.
+- **Objectives** (clafersg, with Choco or Z3): `<< minimize total.cost >>`, `<< maximize perf >>`. The result is the Pareto front. Z3 also optimizes over reals and temporal models; for those, choose which value counts: `--z3-temporal-objectives initial` or `worst`.
 
 ## Best practices
 
@@ -263,11 +263,11 @@ tesla : Car
 - `no (a && b)` does not compile (a quantifier over a boolean): write `!(a && b)`.
 - A tautology such as `x = x` is rejected as redundant.
 - `assert [ … ]` must hold in every instance (every trace); nested assertions hold for each instance of their clafer.
-- `let v = e in body` is `body` with `e` for `v` (Clafer 0.5.8): it names an expression, not a value. In a temporal formula, `v` is re-evaluated in each state, so it cannot capture the value of the current state for a later one; use a quantifier (`all v : integer | this = v --> …`).
+- `let v = e in body` binds the value of `e` where the `let` is (Clafer 0.6.1, gsdlab/clafer#132; in 0.5.8 and 0.6.0 it stood for `e`, re-evaluated in each state). So it captures a value for a later state: `[ G (let old = count.dref in X (count = old + 1 || count = 0)) ]`. A reference binds its instance, not its target: with `let c = count`, `c = 1` reads the target in the current state. `e` must be defined even when `body` does not use it: `[ let bad = 1 / 0 in 1 = 1 ]` has no instance. Alloy's own `let` substitutes; Clafer's does not.
 
 ## Temporal models
 
-A model with temporal operators or modifiers is dynamic. Its traces are lassos: a few states, then a loop back. Only the Alloy backend supports them: claferIG, and clafersg, which solves them with Alloy.
+A model with temporal operators or modifiers is dynamic. Its traces are lassos: a few states, then a loop back. Two backends solve them: Alloy (claferIG, and clafersg by default) and Z3 (`clafersg --backend z3`, Clafer 0.6.1). Both find lassos of at most `tl` states (default 10). Z3 is better for long cycles, deep past-time formulas and integers that must not wrap around. It also solves `real` and `double` in traces.
 
 **States are clafers that come and go.** A state machine is an `xor` group; nesting gives hierarchical states:
 
@@ -328,20 +328,29 @@ xor machine
 
 ## Tools
 
-**claferIG** (Alloy): `n` next solution, `d` diff view, `i`/`s` scopes, `m` maxint, `tl n` trace length (default 10), `fork k`, `config` (another configuration of the `final` parts, or another structure of a static model), `check [line]`, `dot`, `f name`, `scope`, `saveScopes`. When there are no instances, it prints an unsat core, the fastest way to find a contradiction. `--all` saves instances, `-n` limits them, `--addtypes` prints the super clafers.
+**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`, `-v` (check the assertions). It has three backends, chosen with `--backend`:
 
-**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`. It solves a static model with Choco and optimizes models with objectives; it solves a temporal model with Alloy, and its `--repl` is then claferIG's REPL, with `check`, `fork`, `config` and `tl`. It does not solve `real` and `double`.
+- `auto` (the default): Choco for a static model, Alloy for a temporal one. It switches to Z3, and says so on stderr, for a static model with `real` or `double`, or when Choco cannot represent the model's integer range.
+- `choco`: static models, optimization with objectives (the Pareto front).
+- `alloy`: static and temporal models, without optimization; for a static model, select it explicitly. Its REPL has `check`, `config`, `scope`, `reload` and `unsatCore`, and, for temporal models, `fork` and `tl`.
+- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds. Its REPL has `next`, `check`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
+
+**claferc** (Java compiler): `-m alloy` (the default), `-m clafer`, `-m json`, `-m html`, `-m graph`, and `-m cvlgraph`. Repeat `-m` to request several outputs. `--core --record-provenance` exposes lowered constructs and their source origins in explicit or JSON output. `--meta-data --alloy-mapping` writes names, scopes and Alloy source mappings. Graphviz `dot` is needed to render diagrams, including HTML `--add-graph`.
+
+**Legacy compatibility:** do not generate `-m choco` JavaScript before solving a `.cfr` model. `clafersg` compiles it directly in Java. If a consumer specifically requires generated `.js`, the legacy export is `clafer -m choco model.cfr`, with an explicitly installed Haskell compiler. Keep that dependency visible. If the native tools reject a feature, report the gap and its diagnostic rather than silently changing compilers. Respect an explicitly requested legacy workflow.
+
+**claferIG** (optional legacy Alloy tool): `n` next solution, `d` diff view, `i`/`s` scopes, `m` maxint, `tl n` trace length (default 10), `fork k`, `config` (another configuration of the `final` parts, or another structure of a static model), `check [line]`, `dot`, `f name`, `scope`, `saveScopes`. When there are no instances, it prints an unsat core, the fastest way to find a contradiction. `--all` saves instances, `-n` limits them, `--addtypes` prints the super clafers.
 
 **Counting instances:** neither backend removes all symmetric instances. claferIG may print several instances identically (they differ only in the atoms behind them, e.g., two systems with identical subtrees); Choco may give instances that differ only in which of two identical clafers a reference points to. Compare the instances, not their numbers, and fix choices so that a configuration has exactly one.
 
-**Integers:** Alloy uses a bit width, and its integers wrap around; give the range in the model (`//# OPTIONS --maxint=1000`, and `--minint`) so that both backends use it. A generated `.als` run directly in Alloy uses 4-bit integers (−8..7) unless its scope says otherwise, which gives spurious counterexamples: prefer claferIG.
+**Integers:** Alloy uses a bit width, and its integers wrap around; give the range in the model (`//# OPTIONS --maxint=1000`, and `--minint`) so that both backends use it. Choco uses the range, and reports an addition whose bounds it cannot represent. Z3's integers are unbounded unless the range is given. A generated `.als` run directly in Alloy uses 4-bit integers (−8..7) unless its scope says otherwise, which gives spurious counterexamples. Prefer `clafersg` for Alloy solving: `clafersg --file model.cfr` for a temporal model, and `clafersg --backend alloy --file model.cfr` for a static one.
 
 **Alloy directly**, to debug the encoding: `java -jar alloy6.2.0.jar exec -c <command|"*"> -t table -o - model.als`. It prints a table per solution or counterexample, and nothing otherwise. Its GUI (`gui`) steps through traces.
 
 ## When a model has no instances
 
-1. Read the unsat core in claferIG; remove or weaken the listed constraints one at a time. The core leaves out the constraints of abstract clafers and their children (gsdlab/claferIG#46): if it names nothing that contradicts, look there, or move a suspect constraint into a concrete clafer to see it in the core.
-2. Check the scopes (`scope`): a reference `-> T *` may need more targets than the default scope; raise it with `i`.
+1. In the REPL of any backend, request `unsatCore`. Remove or weaken the listed constraints one at a time. The optional legacy claferIG core leaves out the constraints of abstract clafers and their children (gsdlab/claferIG#46): if it names nothing that contradicts, look there, or move a suspect constraint into a concrete clafer to see it in the core.
+2. Check the scopes (`scope`): a reference `-> T *` may need more targets than the default scope; raise it with `setScope NAME N` in the Choco REPL, or use the selected backend's `help` for its scope commands.
 3. Check the integer range (`--maxint`): in Alloy, a constant out of range silently makes constraints false.
 4. In temporal models: an unanchored scenario applies in every state; `[ sometime x ]` means infinitely often; a scenario whose first state the model does not force must state it; check `tl`.
-5. Compare the backends: claferIG (Alloy) and clafersg (Choco) should agree on static models; a disagreement is a bug in one of them.
+5. Compare Choco, Alloy and Z3 on static models, or Alloy and Z3 on temporal models, using `clafersg --backend ... --file model.cfr`. Match scopes, trace length, integer ranges and supported features; escapes and numeric domains can differ. Investigate a disagreement against the language reference and semantic errata; legacy output is a reference, not a reason to reproduce a known bug.
