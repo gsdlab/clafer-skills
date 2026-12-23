@@ -1,6 +1,6 @@
 # Clafer skills
 
-v0.6.1
+v0.6.2
 
 Agent skills for modeling in [Clafer](https://github.com/gsdlab/clafer), a lightweight modeling language for structure and behaviour.
 
@@ -8,7 +8,7 @@ Agent skills for modeling in [Clafer](https://github.com/gsdlab/clafer), a light
 |---|---|
 | [clafer-modeling](skills/clafer-modeling/SKILL.md) | Write, structure, fix and check Clafer models (`.cfr`), static or temporal, and run them with the Java compiler `claferc` and solution generator `clafersg` |
 
-The skills are for Clafer 0.6.1. They expect Java 21+ and the `claferc` and `clafersg` launchers with their companion jars on `PATH`; see the [Java tools](https://github.com/gsdlab/chocosolver). The Haskell `clafer` compiler and `claferIG` are optional legacy tools, needed only for workflows that explicitly use them.
+The skills are for Clafer 0.6.2. They expect Java 21+ and the `claferc` and `clafersg` launchers with their companion jars on `PATH`; see the [Java tools](https://github.com/gsdlab/chocosolver). The Haskell `clafer` compiler and `claferIG` are optional legacy tools, needed only for workflows that explicitly use them.
 
 ## Installation
 
@@ -26,7 +26,7 @@ claude plugin marketplace add gsdlab/clafer-skills
 claude plugin install clafer@clafer
 ```
 
-The skill is then available as `/clafer:clafer-modeling`, and Claude uses it on its own for Clafer models. To use the skills of a given release, add the marketplace at its tag: `gsdlab/clafer-skills#0.6.1`.
+The skill is then available as `/clafer:clafer-modeling`, and Claude uses it on its own for Clafer models. To use the skills of a given release, add the marketplace at its tag: `gsdlab/clafer-skills#0.6.2`.
 
 To update:
 

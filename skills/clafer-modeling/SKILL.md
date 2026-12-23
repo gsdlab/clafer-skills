@@ -9,7 +9,7 @@ Clafer models structure as a hierarchy of clafers, which are features, classes a
 A static model has instances; a temporal model has traces of states, each of them an instance.
 The language reference is the CheatSheet (`doc/CheatSheet.md` in the clafer repository).
 Where the tools differ from the papers on Clafer's semantics, and why, is in `doc/static-semantics-errata.md` (Bąk et al. 2016) and `doc/temporal-semantics-errata.md` (Juodisius et al. 2019) there.
-This guide is for Clafer 0.6.1. Use Java 21+ with `claferc`, `clafersg` and their companion jars on `PATH`. The native workflow below does not require the Haskell compiler; `clafer` and `claferIG` are optional legacy tools.
+This guide is for Clafer 0.6.2. Use Java 21+ with `claferc`, `clafersg` and their companion jars on `PATH`. The native workflow below does not require the Haskell compiler; `clafer` and `claferIG` are optional legacy tools.
 
 ## Workflow
 

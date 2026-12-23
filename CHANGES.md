@@ -1,3 +1,7 @@
+##### Clafer Skills Version 0.6.2, Unreleased
+
+* For Clafer 0.6.2.
+
 ##### Clafer Skills Version 0.6.1, Dec 22, 2026
 
 * For Clafer 0.6.1.
