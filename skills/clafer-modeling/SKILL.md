@@ -16,7 +16,7 @@ This guide is for Clafer 0.6.2. Use Java 21+ with `claferc`, `clafersg` and thei
 1. Write the smallest model that shows the idea, then grow it. Most models of a few clafers solve in about a second; a model that takes minutes is usually contradictory or has scopes that are too large.
 2. Compile it: `claferc model.cfr` writes Alloy; use `claferc -m clafer model.cfr` for the rich explicit form (`model.des.cfr`), or `claferc -m clafer --core --record-provenance model.cfr` for the lowered core and source origins (`model.core.cfr`). Errors identify the source file, line and column, including imports. A successful compilation checks the model but does not establish that it has instances.
 3. Look at instances: `clafersg --file model.cfr --repl --prettify` (Choco for a static model, Alloy for a temporal one; `--backend z3` for Z3). Look at several instances (`n`), not just the first: they show what the model leaves open.
-4. State what must hold as assertions and run `check` in `clafersg --file model.cfr --repl`, or `clafersg --file model.cfr -v`. "No counterexample" holds only within the scopes (and the trace length).
+4. State what must hold as assertions and run `check` in `clafersg --file model.cfr --repl`, or `clafersg --file model.cfr -v`. "No counterexample" holds only within the scopes (and the trace length). To prove an assertion of a temporal model for traces of any length, use k-induction with Z3 (see [Proving assertions for all traces](#proving-assertions-for-all-traces-k-induction)).
 5. For a configuration or behaviour that should be possible, write a scenario in a file that imports the model, and check that it has an instance; also check that a variant that should be impossible has none.
 
 ## The explicit form: what a model means
@@ -296,7 +296,7 @@ xor machine
 - **An instance has a value only while it exists** (Clafer 0.5.8). A requirement on the value of an instance in a later state, e.g., `[ X (this.dref = 7) ]` or `this = v --> this = v + 1`, also requires the instance to exist then. So a rule for every value keeps its clafer alive, and an optional clafer with such a rule cannot disappear while the rule applies. A negated comparison, `X (this.dref != 7)`, holds for an absent instance.
 - **Every new instance is initialized again.** `:=` applies at each birth. If a mandatory clafer may be replaced by a fresh instance (scope 2 or more), the value starts over; rules that keep the instance alive, `final`, or a constraint such as `[ all v : val | G (v in val) ]` prevent the replacement.
 - **The value of `:=` is evaluated where it is written**, in the parent's context, also its temporal operators (Clafer 0.5.8): in `x -> integer := if X (some flag) then 1 else 2`, `X (some flag)` is about the parent's `flag` in the next state, also when the parent disappears then.
-- **Rules for values.** A rule that depends on the current value needs a quantifier, with parentheses, since a transition binds looser than the quantifier: `[ all v : integer | (this = v --> this = v + 1) ]`. Without them, `v` is unknown after `-->`.
+- **Rules for values.** A rule that depends on the current value needs a quantifier, with parentheses, since a transition binds looser than the quantifier: `[ all v : integer | (this = v --> this = v + 1) ]`. Without them, `v` is unknown after `-->`. Z3 rejects a quantifier over `integer` ("Z3 does not support name integer"); capture the value instead, which works on Alloy too: `[ let old = this.dref in X (this.dref = old + 1) ]`.
 - **One trace is one loop.** Behaviours that run side by side share the loop of the trace, so their periods need a common multiple within the trace length: counters with periods 5 and 6 need `tl` 30. A model that should have traces and has none may only need a longer `tl`.
 - **`final` is shallow, and fixes identity.** `final` on a clafer fixes its instances while the parent exists, not its children; mark each part that must not change. `final` on an object keeps the object, not its non-final state.
 
@@ -318,6 +318,43 @@ xor machine
 - **Per-instance assertions:** a mandatory clafer can be replaced by another instance between states, so `a.b.c => X a.b.d` may fail at scope > 1. Quantify: `all b1 : a.b | b1.c => X (b1.d || no (b1 ** a.b))`.
 - A quantified variable stays bound to its instance after the instance disappears, so `no e` is never true for it; test its existence with `no (e ** event)`.
 
+### Proving assertions for all traces (k-induction)
+
+A bounded check (`check`, `-v` with `--tl N`) covers only lassos of at most N states. It misses longer counterexamples and traces that never loop, such as a counter that grows forever. Since Clafer 0.6.2, the Z3 backend can check the assertions of a temporal model for all infinite traces:
+
+```
+clafersg --backend z3 -v --z3-k-induction --timeout 10000 --file model.cfr
+```
+
+`--z3-k-induction` takes an optional maximum depth (default 20) and requires `--backend z3` and `-v`; in the Z3 REPL it is `ki [MAX_K]`. Always give `--timeout`, the limit of each solver check in milliseconds: there is none by default, and a check with nonlinear arithmetic may run very long. `--tl` does not limit these proofs. For a static model the option changes nothing.
+
+For example, with
+
+```
+count -> integer := 0
+  [ let old = this.dref in X (this.dref = (if old = 3 then 0 else old + 1)) ]
+assert [ count <= 3 ]           // proved
+assert [ count != 2 ]           // certified counterexample
+assert [ F (count = 3) ]        // proved: Z3 finds the range 0..3 itself
+```
+
+What the results mean:
+
+| Message | Meaning | What to do |
+|---|---|---|
+| proved for all infinite traces within the scopes | holds for traces of any length; the scopes still bound the number of instances | raise the scopes if more instances matter |
+| holds vacuously | the model has no infinite trace, so the result says nothing about the design | find the contradiction (see [When a model has no instances](#when-a-model-has-no-instances)) |
+| certified infinite-trace counterexample | a real trace, which is printed | fix the model or the assertion |
+| failed at step N (unconfirmed) | some first steps violate the assertion, but no loop was found that continues them, e.g., `x < 5` for a counter that grows forever. The steps are not printed | often a real failure: decide whether the steps can continue forever |
+| undefined | the assertion has no value in some trace, e.g., a division by zero | guard the expression |
+| inconclusive | neither proved nor refuted; the message gives the reason | see below |
+
+- **Safety is easier than liveness.** Assertions that nothing bad happens (`never`, `G`, a value range, a transition) are usually proved also with unbounded integers. Assertions that something eventually happens (`F`, `sometime`, `U`) are proved only for models with finitely many states: only structure, or integers with a range. Z3 finds the range of simple counters itself, but not reliably: another assertion in the same model can make the result inconclusive. Then give the range in the model (`//# OPTIONS --minint=0 --maxint=10`).
+- **A range can remove all traces.** A counter that only grows has no infinite trace in a range. Some of its assertions are then reported as proved and others as vacuous. If any result says "vacuously", trust none of the others, and always check that the model has a trace.
+- **Inconclusive safety assertion:** assert the facts that it relies on as well. All assertions are checked together, and the proved ones help to prove the others. Then try a larger depth or `--timeout`.
+- **Read the messages, not the exit code:** it is 0 also when an assertion fails or is inconclusive.
+- **Start with the bounded check** at a small `--tl`: it finds most mistakes quickly and prints the trace. Note that it says "holds" also for a model without traces.
+
 ### Precedence pitfalls
 
 - Transitions bind loosest: `initially green --> yellow` is `(initially green) --> yellow`. Write `initially (green --> yellow)`.
@@ -333,7 +370,7 @@ xor machine
 - `auto` (the default): Choco for a static model, Alloy for a temporal one. It switches to Z3, and says so on stderr, for a static model with `real` or `double`, or when Choco cannot represent the model's integer range.
 - `choco`: static models, optimization with objectives (the Pareto front).
 - `alloy`: static and temporal models, without optimization; for a static model, select it explicitly. Its REPL has `check`, `config`, `scope`, `reload` and `unsatCore`, and, for temporal models, `fork` and `tl`.
-- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds. Its REPL has `next`, `check`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
+- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds. `-v --z3-k-induction` checks the assertions of a temporal model for traces of any length (Clafer 0.6.2). Its REPL has `next`, `check`, `ki`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
 
 **claferc** (Java compiler): `-m alloy` (the default), `-m clafer`, `-m json`, `-m html`, `-m graph`, and `-m cvlgraph`. Repeat `-m` to request several outputs. `--core --record-provenance` exposes lowered constructs and their source origins in explicit or JSON output. `--meta-data --alloy-mapping` writes names, scopes and Alloy source mappings. Graphviz `dot` is needed to render diagrams, including HTML `--add-graph`.
 
