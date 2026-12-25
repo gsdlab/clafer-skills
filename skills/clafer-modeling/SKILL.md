@@ -323,10 +323,10 @@ xor machine
 A bounded check (`check`, `-v` with `--tl N`) covers only lassos of at most N states. It misses longer counterexamples and traces that never loop, such as a counter that grows forever. Since Clafer 0.6.2, the Z3 backend can check the assertions of a temporal model for all infinite traces:
 
 ```
-clafersg --backend z3 -v --z3-k-induction --timeout 10000 --file model.cfr
+clafersg --backend z3 -v --z3-k-induction --exit-code --file model.cfr
 ```
 
-`--z3-k-induction` takes an optional maximum depth (default 20) and requires `--backend z3` and `-v`; in the Z3 REPL it is `ki [MAX_K]`. Always give `--timeout`, the limit of each solver check in milliseconds: there is none by default, and a check with nonlinear arithmetic may run very long. `--tl` does not limit these proofs. For a static model the option changes nothing.
+`--z3-k-induction` takes an optional maximum depth (default 20) and requires `--backend z3` and `-v`; in the Z3 REPL it is `ki [MAX_K]`. Each solver check is limited to 10 seconds; `--timeout` changes the limit (in milliseconds). A run has many checks, so it can take much longer than that. `--tl` does not limit these proofs. For a static model the option changes nothing.
 
 For example, with
 
@@ -343,16 +343,17 @@ What the results mean:
 | Message | Meaning | What to do |
 |---|---|---|
 | proved for all infinite traces within the scopes | holds for traces of any length; the scopes still bound the number of instances | raise the scopes if more instances matter |
+| proved …; it was not established that the model has an infinite trace | the proof is valid, but the model may have no trace at all. Usual for a model whose values grow forever, since no trace loops | ask for a trace with `--tl N`; if none can loop, add an assertion that must fail, e.g., `x < 5`: "failed at step 5" shows that the first steps exist |
 | holds vacuously | the model has no infinite trace, so the result says nothing about the design | find the contradiction (see [When a model has no instances](#when-a-model-has-no-instances)) |
 | certified infinite-trace counterexample | a real trace, which is printed | fix the model or the assertion |
 | failed at step N (unconfirmed) | some first steps violate the assertion, but no loop was found that continues them, e.g., `x < 5` for a counter that grows forever. The steps are not printed | often a real failure: decide whether the steps can continue forever |
 | undefined | the assertion has no value in some trace, e.g., a division by zero | guard the expression |
 | inconclusive | neither proved nor refuted; the message gives the reason | see below |
 
-- **Safety is easier than liveness.** Assertions that nothing bad happens (`never`, `G`, a value range, a transition) are usually proved also with unbounded integers. Assertions that something eventually happens (`F`, `sometime`, `U`) are proved only for models with finitely many states: only structure, or integers with a range. Z3 finds the range of simple counters itself, but not reliably: another assertion in the same model can make the result inconclusive. Then give the range in the model (`//# OPTIONS --minint=0 --maxint=10`).
-- **A range can remove all traces.** A counter that only grows has no infinite trace in a range. Some of its assertions are then reported as proved and others as vacuous. If any result says "vacuously", trust none of the others, and always check that the model has a trace.
+- **Safety is easier than liveness.** Assertions that nothing bad happens (`never`, `G`, a value range, a transition) are usually proved also with unbounded integers. Assertions that something eventually happens (`F`, `sometime`, `U`) are proved only for models with finitely many states: only structure, or integers with a range. Z3 finds the range of simple counters itself, whatever else is asserted. If the result is inconclusive, give the range in the model (`//# OPTIONS --minint=0 --maxint=10`).
+- **A range can remove all traces.** A counter that only grows has no infinite trace in a range. All its assertions then hold vacuously, also the false ones, and the exit code is 0.
 - **Inconclusive safety assertion:** assert the facts that it relies on as well. All assertions are checked together, and the proved ones help to prove the others. Then try a larger depth or `--timeout`.
-- **Read the messages, not the exit code:** it is 0 also when an assertion fails or is inconclusive.
+- **Exit code:** without `--exit-code` it is 0 also when an assertion fails. With `-v --exit-code` (every backend, also for bounded checks) it is 0 if all assertions hold, 2 if one fails or is undefined, 3 if none fails but one is inconclusive, and 1 on an error. It is also 0 for vacuous results and for proofs without an established trace, so read the messages too.
 - **Start with the bounded check** at a small `--tl`: it finds most mistakes quickly and prints the trace. Note that it says "holds" also for a model without traces.
 
 ### Precedence pitfalls
@@ -365,12 +366,12 @@ What the results mean:
 
 ## Tools
 
-**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`, `-v` (check the assertions). It has three backends, chosen with `--backend`:
+**clafersg** (the Clafer solution generator; formerly `chocosolver`, a name that Clafer 0.6.0 no longer installs): `--file model.cfr`, `--repl --prettify`, `-n`, `--scope`, `--maxint`, `--scope-file`, `--addtypes`, `-v` (check the assertions; with `--exit-code`, the exit code tells the result). It has three backends, chosen with `--backend`:
 
 - `auto` (the default): Choco for a static model, Alloy for a temporal one. It switches to Z3, and says so on stderr, for a static model with `real` or `double`, or when Choco cannot represent the model's integer range.
 - `choco`: static models, optimization with objectives (the Pareto front).
 - `alloy`: static and temporal models, without optimization; for a static model, select it explicitly. Its REPL has `check`, `config`, `scope`, `reload` and `unsatCore`, and, for temporal models, `fork` and `tl`.
-- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds. `-v --z3-k-induction` checks the assertions of a temporal model for traces of any length (Clafer 0.6.2). Its REPL has `next`, `check`, `ki`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
+- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds (by default 10 seconds for optimization and k-induction, none otherwise). `-v --z3-k-induction` checks the assertions of a temporal model for traces of any length (Clafer 0.6.2). Its REPL has `next`, `check`, `ki`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
 
 **claferc** (Java compiler): `-m alloy` (the default), `-m clafer`, `-m json`, `-m html`, `-m graph`, and `-m cvlgraph`. Repeat `-m` to request several outputs. `--core --record-provenance` exposes lowered constructs and their source origins in explicit or JSON output. `--meta-data --alloy-mapping` writes names, scopes and Alloy source mappings. Graphviz `dot` is needed to render diagrams, including HTML `--add-graph`.
 

@@ -1,7 +1,8 @@
 ##### Clafer Skills Version 0.6.2, Unreleased
 
 * For Clafer 0.6.2.
-* `clafer-modeling`: proving the assertions of temporal models for traces of any length with k-induction on Z3 (`clafersg --backend z3 -v --z3-k-induction`, gsdlab/chocosolver#179): what each result means, integer ranges for liveness, vacuous results and time limits.
+* `clafer-modeling`: proving the assertions of temporal models for traces of any length with k-induction on Z3 (`clafersg --backend z3 -v --z3-k-induction`, gsdlab/chocosolver#179): what each result means, integer ranges for liveness, vacuous results, proofs for a model without an established trace (gsdlab/chocosolver#213) and time limits.
+* `clafer-modeling`: `clafersg -v --exit-code`, whose exit code tells whether the assertions hold (gsdlab/chocosolver#211).
 * `clafer-modeling`: a value rule that also works on Z3, which rejects quantifiers over `integer`: capture the value with `let`.
 
 ##### Clafer Skills Version 0.6.1, Dec 22, 2026
