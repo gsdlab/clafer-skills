@@ -9,7 +9,7 @@ Clafer models structure as a hierarchy of clafers, which are features, classes a
 A static model has instances; a temporal model has traces of states, each of them an instance.
 The language reference is the CheatSheet (`doc/CheatSheet.md` in the clafer repository).
 Where the tools differ from the papers on Clafer's semantics, and why, is in `doc/static-semantics-errata.md` (Bąk et al. 2016) and `doc/temporal-semantics-errata.md` (Juodisius et al. 2019) there.
-This guide is for Clafer 0.6.2. Use Java 21+ with `claferc`, `clafersg` and their companion jars on `PATH`. The native workflow below does not require the Haskell compiler; `clafer` and `claferIG` are optional legacy tools.
+This guide is for Clafer 0.7.0. Use Java 21+ with `claferc`, `clafersg` and their companion jars on `PATH`. The native workflow below does not require the Haskell compiler; `clafer` and `claferIG` are optional legacy tools.
 
 ## Workflow
 
@@ -320,7 +320,7 @@ xor machine
 
 ### Proving assertions for all traces (k-induction)
 
-A bounded check (`check`, `-v` with `--tl N`) covers only lassos of at most N states. It misses longer counterexamples and traces that never loop, such as a counter that grows forever. Since Clafer 0.6.2, the Z3 backend can check the assertions of a temporal model for all infinite traces:
+A bounded check (`check`, `-v` with `--tl N`) covers only lassos of at most N states. It misses longer counterexamples and traces that never loop, such as a counter that grows forever. Since Clafer 0.7.0, the Z3 backend can check the assertions of a temporal model for all infinite traces:
 
 ```
 clafersg --backend z3 -v --z3-k-induction --exit-code --file model.cfr
@@ -371,7 +371,7 @@ What the results mean:
 - `auto` (the default): Choco for a static model, Alloy for a temporal one. It switches to Z3, and says so on stderr, for a static model with `real` or `double`, or when Choco cannot represent the model's integer range.
 - `choco`: static models, optimization with objectives (the Pareto front).
 - `alloy`: static and temporal models, without optimization; for a static model, select it explicitly. Its REPL has `check`, `config`, `scope`, `reload` and `unsatCore`, and, for temporal models, `fork` and `tl`.
-- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds (by default 10 seconds for optimization and k-induction, none otherwise). `-v --z3-k-induction` checks the assertions of a temporal model for traces of any length (Clafer 0.6.2). Its REPL has `next`, `check`, `ki`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
+- `z3` (Clafer 0.6.1): static and temporal models, with unbounded integers, `real`, `double`, strings without Choco's alphabet limit, and Pareto optimization, also of traces. `--tl N` sets the trace length, `--timeout` the time limit of each check in milliseconds (by default 10 seconds for optimization and k-induction, none otherwise). `-v --z3-k-induction` checks the assertions of a temporal model for traces of any length (Clafer 0.7.0). Its REPL has `next`, `check`, `ki`, `fork`, `config`, `tl`, `scope`, `reload` and `unsatCore`. An optimization that runs out of time says **inconclusive**, which is not "no instance". Without `-n`, it stops after 100 instances when the values are unbounded. It does not run `[alloy| |]` or `[choco| |]` escapes, and it skips them without a message.
 
 **claferc** (Java compiler): `-m alloy` (the default), `-m clafer`, `-m json`, `-m html`, `-m graph`, and `-m cvlgraph`. Repeat `-m` to request several outputs. `--core --record-provenance` exposes lowered constructs and their source origins in explicit or JSON output. `--meta-data --alloy-mapping` writes names, scopes and Alloy source mappings. Graphviz `dot` is needed to render diagrams, including HTML `--add-graph`.
 
