@@ -218,6 +218,16 @@ abstract Car
         [ power >= 100 ]          // power of the target, through the reference
 ```
 
+- **An optional context makes a constraint conditional.** Indentation determines which clafer owns a constraint. A constraint under `b7 ?` is checked for each existing `b7` instance; it does not require `b7` to exist. This is useful for requirements that apply when a feature is selected:
+
+  ```
+  Step
+      otherFlag ?
+      b7 ?
+          [ some otherFlag ]    // b7 requires otherFlag
+  ```
+
+  Here, when `b7` is absent, `otherFlag` may be absent too. To require `otherFlag` whenever `Step` exists, align `[ some otherFlag ]` with `b7 ?` so that the constraint belongs to `Step`.
 - The deeper the context, the shorter the constraint, and the fewer instances it can be wrong about. It also moves with the clafer when the model is restructured.
 - A constraint on an abstract clafer holds for all its subclafers: write it once, at the most general clafer it applies to, and as deep as possible within it.
 - Use quantifiers only for relations between instances of different contexts that no single context owns, e.g., `[ all disj a; b : Task | … ]` at the level that contains both.
@@ -257,6 +267,7 @@ tesla : Car
 - `parent` goes up; `this.parent` of a top-level abstract clafer's instance is the parent of its subclafer's instance.
 - At the top level, the parent is `root` (Clafer 0.5.7, gsdlab/clafer#112): in a top-level `b`, `parent.a` is `root.a`, i.e., the top-level `a`. The root has no instance in the outputs: `some root` holds and `#root` is 1, but it cannot be used as a set otherwise. `a.parent` of an optional `a` is the root when `a` exists, so `some a.parent` is `some a`. In an abstract clafer whose subclafers are at the top level and nested, take the parent of `this`, not of a variable. Before 0.5.7, `parent` at the top level gave outputs that do not run.
 - Quantifiers: `all x : X | …`, `some`, `no`, `one`, `lone`, and `disj` for distinct variables. Several variables are separated by `;`, not `,`: `all disj a; b : Task | a.d != b.d`. `not` is the quantifier `no`; boolean negation is `!`.
+- **Group boolean expressions explicitly.** `&&` and `||` bind tighter than `<=>`, and chained `<=>` groups from the left. Thus `a <=> b && c <=> d` parses as `(a <=> (b && c)) <=> d`. For independent equivalences, write `[ a <=> b ]` and `[ c <=> d ]`, or `[ (a <=> b) && (c <=> d) ]`. If a conjunction is the right side of one equivalence, write `[ a <=> (b && c) ]`. Use explicit parentheses when mixing `<=>` with `||` or chaining `<=>` too; a chain does not require all its operands to agree.
 - Set operators: `++` union, `**` intersection (`&` is deprecated), `--` difference, `in`, `.` join.
 - Arithmetic: `+ - * / %`, `sum X.cost`, `product`, `min`, `max`, `#X`.
 - `if … then … else …` needs parentheses on the right of `=`: `x = (if a then 1 else 2)`.
