@@ -8,7 +8,7 @@ Agent skills for modeling in [Clafer](https://github.com/gsdlab/clafer), a light
 |---|---|
 | [clafer-modeling](skills/clafer-modeling/SKILL.md) | Write, structure, fix and check Clafer models (`.cfr`), static or temporal, and run them with the Java compiler `claferc` and solution generator `clafersg` |
 
-The skills are for Clafer 0.7.0. They expect Java 21+ and the `claferc` and `clafersg` launchers with their companion jars on `PATH`; see the [Java tools](https://github.com/gsdlab/chocosolver). The Haskell `clafer` compiler and `claferIG` are optional legacy tools, needed only for workflows that explicitly use them.
+The skills are for Clafer 0.7.0. They expect Java 21+ and the `claferc` and `clafersg` launchers with their companion jars on `PATH`; see the [Java tools](https://github.com/gsdlab/clafer-java). The Haskell `clafer` compiler and `claferIG` are optional legacy tools, needed only for workflows that explicitly use them.
 
 ## Installation
 
