@@ -1,3 +1,7 @@
+##### Clafer Skills, Unreleased
+
+* Links point to the Java tools' renamed repository, [gsdlab/clafer-java](https://github.com/gsdlab/clafer-java) (formerly gsdlab/chocosolver).
+
 ##### Clafer Skills Version 0.7.0, Dec 31, 2026
 
 * For Clafer 0.7.0.
