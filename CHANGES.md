@@ -1,5 +1,7 @@
 ##### Clafer Skills, Unreleased
 
+* The solver is called by its project name, [Choco-solver](https://choco-solver.org/), instead of "Choco".
+
 * Links point to the Java tools' renamed repository, [gsdlab/clafer-java](https://github.com/gsdlab/clafer-java) (formerly gsdlab/chocosolver).
 
 ##### Clafer Skills Version 0.7.0, Dec 31, 2026
