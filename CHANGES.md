@@ -1,5 +1,8 @@
-##### Clafer Skills, Unreleased
+##### Clafer Skills Version 0.7.1, Unreleased
 
+* For Clafer 0.7.1.
+
+* The solver is called by its project name, [Choco-solver](https://choco-solver.org/), instead of "Choco".
 * `clafer-modeling`: explicit grouping of boolean equivalences and the conditional meaning of constraints nested under optional clafers ([gsdlab/clafer-java#187](https://github.com/gsdlab/clafer-java/issues/187), [gsdlab/clafer-java#188](https://github.com/gsdlab/clafer-java/issues/188)).
 * Links point to the Java tools' renamed repository, [gsdlab/clafer-java](https://github.com/gsdlab/clafer-java) (formerly gsdlab/chocosolver).
 
